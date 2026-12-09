@@ -1,0 +1,27 @@
+[package]
+name = "thz-rayviewer"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "thz_rayviewer"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wgpu = { version = "24.0", features = ["wgsl"] }
+ash = "0.38"
+raw-window-handle = "0.6"
+jni = "0.21"
+glam = { version = "0.29", features = ["bytemuck"] }
+bytemuck = { version = "1.19", features = ["derive"] }
+gltf = { version = "1.4", default-features = false, features = ["import", "utils", "names", "KHR_materials_transmission", "KHR_materials_ior", "KHR_materials_emissive_strength", "KHR_texture_transform"] }
+rayon = "1.10"
+parking_lot = "0.12"
+once_cell = "1.20"
+log = "0.4"
+android_logger = "0.14"
+pollster = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", features = ["nativewindow", "api-level-29"] }
+ndk-sys = "0.6"
