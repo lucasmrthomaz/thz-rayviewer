@@ -143,8 +143,31 @@ fn resolve_dimensions(w: u32, h: u32, preset: i32, drs_scale: f32) -> ((u32, u32
     ((iw, ih), (hw, hh))
 }
 
+
+// Fronteira JNI: panic em Rust nao pode atravessar para a JVM nem derrubar o
+// processo. Com panic=abort isso era impossivel de conter; o perfil release
+// volta a unwind e cada entrada JNI roda dentro deste guard, retornando o
+// valor padrao do tipo (0/false/null) e registrando o panic no log.
+fn jni_guard<T: Default>(name: &str, f: impl FnOnce() -> T) -> T {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => v,
+        Err(_) => {
+            log::error!("panic contido na fronteira JNI em {name}; retornando valor padrao");
+            T::default()
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeInit(
+    _env: JNIEnv,
+    _class: JClass,
+    _asset_manager: JObject,
+) {
+    jni_guard("nativeInit", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeInit_impl(_env, _class, _asset_manager))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeInit_impl(
     _env: JNIEnv,
     _class: JClass,
     _asset_manager: JObject,
@@ -162,6 +185,16 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeIn
 
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceCreated(
+    env: JNIEnv,
+    _class: JClass,
+    surface: JObject,
+    width: jint,
+    height: jint,
+) {
+    jni_guard("nativeOnSurfaceCreated", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceCreated_impl(env, _class, surface, width, height))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceCreated_impl(
     env: JNIEnv,
     _class: JClass,
     surface: JObject,
@@ -230,6 +263,15 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
     width: jint,
     height: jint,
 ) {
+    jni_guard("nativeOnSurfaceChanged", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceChanged_impl(_env, _class, width, height))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceChanged_impl(
+    _env: JNIEnv,
+    _class: JClass,
+    width: jint,
+    height: jint,
+) {
     let mut state = ENGINE_STATE.lock();
     let w = width.max(1) as u32;
     let h = height.max(1) as u32;
@@ -249,6 +291,13 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
     _env: JNIEnv,
     _class: JClass,
 ) {
+    jni_guard("nativeOnSurfaceDestroyed", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceDestroyed_impl(_env, _class))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnSurfaceDestroyed_impl(
+    _env: JNIEnv,
+    _class: JClass,
+) {
     let mut state = ENGINE_STATE.lock();
     state.gpu = None;
     #[cfg(target_os = "android")]
@@ -262,6 +311,13 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
 
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeRenderFrame(
+    env: JNIEnv,
+    _class: JClass,
+) -> jfloatArray {
+    jni_guard("nativeRenderFrame", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeRenderFrame_impl(env, _class))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeRenderFrame_impl(
     env: JNIEnv,
     _class: JClass,
 ) -> jfloatArray {
@@ -372,6 +428,15 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
     dx: jfloat,
     dy: jfloat,
 ) {
+    jni_guard("nativeOnTouchOrbit", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchOrbit_impl(_env, _class, dx, dy))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchOrbit_impl(
+    _env: JNIEnv,
+    _class: JClass,
+    dx: jfloat,
+    dy: jfloat,
+) {
     let mut state = ENGINE_STATE.lock();
     state.camera.yaw -= dx * 0.005;
     state.camera.pitch = (state.camera.pitch + dy * 0.005).clamp(-1.45, 1.45);
@@ -381,6 +446,14 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
 
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchZoom(
+    _env: JNIEnv,
+    _class: JClass,
+    scale_factor_arg: jfloat,
+) {
+    jni_guard("nativeOnTouchZoom", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchZoom_impl(_env, _class, scale_factor_arg))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchZoom_impl(
     _env: JNIEnv,
     _class: JClass,
     scale_factor_arg: jfloat,
@@ -400,6 +473,15 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
     dx: jfloat,
     dy: jfloat,
 ) {
+    jni_guard("nativeOnTouchPan", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchPan_impl(_env, _class, dx, dy))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOnTouchPan_impl(
+    _env: JNIEnv,
+    _class: JClass,
+    dx: jfloat,
+    dy: jfloat,
+) {
     let mut state = ENGINE_STATE.lock();
     state.camera.target.x -= dx * 0.002;
     state.camera.target.y += dy * 0.002;
@@ -409,6 +491,17 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeOn
 
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeSetRenderConfig(
+    _env: JNIEnv,
+    _class: JClass,
+    render_mode: jint,
+    scale_preset: jint,
+    rcas_sharpness: jfloat,
+    exposure: jfloat,
+) {
+    jni_guard("nativeSetRenderConfig", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeSetRenderConfig_impl(_env, _class, render_mode, scale_preset, rcas_sharpness, exposure))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeSetRenderConfig_impl(
     _env: JNIEnv,
     _class: JClass,
     render_mode: jint,
@@ -441,6 +534,14 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLo
     _class: JClass,
     fd: jint,
 ) -> jboolean {
+    jni_guard("nativeLoadGlbFromFd", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadGlbFromFd_impl(_env, _class, fd))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadGlbFromFd_impl(
+    _env: JNIEnv,
+    _class: JClass,
+    fd: jint,
+) -> jboolean {
     if fd < 0 {
         return 0;
     }
@@ -468,6 +569,14 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLo
 
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadGlbFromBytes(
+    env: JNIEnv,
+    _class: JClass,
+    data: JByteArray,
+) -> jboolean {
+    jni_guard("nativeLoadGlbFromBytes", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadGlbFromBytes_impl(env, _class, data))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadGlbFromBytes_impl(
     env: JNIEnv,
     _class: JClass,
     data: JByteArray,
@@ -511,6 +620,13 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLo
     _env: JNIEnv,
     _class: JClass,
 ) {
+    jni_guard("nativeLoadCornellBox", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadCornellBox_impl(_env, _class))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadCornellBox_impl(
+    _env: JNIEnv,
+    _class: JClass,
+) {
     let mut state = ENGINE_STATE.lock();
     state.scene = scene::cornell_box::build_cornell_box_scene();
     state.camera = OrbitCamera::default();
@@ -525,6 +641,13 @@ pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLo
 
 #[no_mangle]
 pub extern "system" fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadShowcase(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    jni_guard("nativeLoadShowcase", || Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadShowcase_impl(_env, _class))
+}
+
+fn Java_com_thz_rayviewer_nativebridge_NativeEngine_nativeLoadShowcase_impl(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -609,5 +732,21 @@ mod tests {
             assert!(!sc.bvh.nodes.is_empty(), "{name} sem BVH");
             assert!(!sc.materials.is_empty(), "{name} sem materiais");
         }
+    }
+}
+
+#[cfg(test)]
+mod jni_guard_tests {
+    use super::jni_guard;
+
+    #[test]
+    fn guard_returns_value_on_success() {
+        assert_eq!(jni_guard("ok", || 42), 42);
+    }
+
+    #[test]
+    fn guard_contains_panic_and_returns_default() {
+        let v: i32 = jni_guard("boom", || panic!("falha simulada"));
+        assert_eq!(v, 0);
     }
 }
